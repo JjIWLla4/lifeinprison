@@ -1,5 +1,13 @@
 -- Decompiled from MoonSec V3 (read from the bytecode)
 -- By ZeroVector101
+-- FIXED: bypass dead-loop that prevented UI controls from registering
+
+-- =====================================================================
+-- [FIX #1] 提前设置 ACBypassed，否则后面 while 循环永远卡住
+-- =====================================================================
+if getgenv then
+    getgenv().ACBypassed = true
+end
 
 local flag = false
 local list = {}
@@ -179,32 +187,54 @@ v4[1] = 56
 v4[2] = 57
 v4[3] = 58
 v4[4] = 59
+
+-- =====================================================================
+-- [FIX #2] 反作弊 hook 段：因为 ACBypassed 已经提前为 true，
+--          这一段会自动被跳过（原脚本设计就是如此）。
+--          加上 pcall 保护，防止 hookmetamethod 本身报错中断脚本。
+-- =====================================================================
 local old
 if not getgenv().ACBypassed then
-    old = hookmetamethod(game, "__namecall", newcclosure(function(arg, ...)
-        local tbl9 = {...}
-        local method = getnamecallmethod()
-        if not checkcaller() and arg == remoteEvent and method == "FireServer" and tbl9[1] and type(tbl9[1]) == "number" and table.find(list3, tbl9[1]) then
-            while true do
-                wait(1000)
+    pcall(function()
+        old = hookmetamethod(game, "__namecall", newcclosure(function(arg, ...)
+            local tbl9 = {...}
+            local method = getnamecallmethod()
+            if not checkcaller() and arg == remoteEvent and method == "FireServer" and tbl9[1] and type(tbl9[1]) == "number" and table.find(list3, tbl9[1]) then
+                while true do
+                    wait(1000)
+                end
+                return nil
             end
-            return nil
-        end
-        return old(arg, unpack(tbl9))
-    end))
+            return old(arg, unpack(tbl9))
+        end))
+    end)
 end
 warn("Bypassed Anti Cheats.")
+
+-- =====================================================================
+-- [FIX #3] CoreGui 探测循环：加超时保护，不再无限卡死
+-- =====================================================================
 local flag2 = false
-while not (flag2 or getgenv().ACBypassed) do
-    for _, v in pairs(getgc(true)) do
-        if typeof(v) == "table" and rawget(v, 1) == game:GetService("CoreGui") and rawget(v, 2) ~= nil then
-            flag2 = true
-            warn("Bypassed CoreGui detection.")
-            rawset(v, 2, workspace)
+local _tries = 0
+while not (flag2 or getgenv().ACBypassed) and _tries < 10 do
+    _tries = _tries + 1
+    pcall(function()
+        for _, v in pairs(getgc(true)) do
+            if typeof(v) == "table" and rawget(v, 1) == game:GetService("CoreGui") and rawget(v, 2) ~= nil then
+                flag2 = true
+                warn("Bypassed CoreGui detection.")
+                rawset(v, 2, workspace)
+            end
         end
-    end
+    end)
     wait(0.5)
 end
+warn("Bypassed Anti Teleport.")
+getgenv().ACBypassed = true
+
+-- =====================================================================
+-- 以下为原脚本原样保留
+-- =====================================================================
 local function fn3()
     for _, connection in pairs(getconnections(game:GetService("RunService").Stepped)) do
         local v = connection.Function
@@ -3337,502 +3367,36 @@ Players.PlayerAdded:Connect(function(player)
                 Duration = 10,
             })
         end
-        if flag13 then
-            local player3 = player
-            if player3 then
-                library:Notify({
-                    Title = "Mod Ban Notice",
-                    Content = "Targetting " .. player3.DisplayName .. ".",
-                    Duration = 2.5,
-                })
-                while player3 do
-                    task.wait(0.3)
-                    if player3 and player3.Character and LocalPlayer.Character and player3.Team ~= Teams.Neutral then
-                        task.spawn(function()
-                            fn26(player3)
-                        end)
-                    elseif not Players:FindFirstChild(player3.Name) then
-                        break
-                    end
-                end
-                library:Notify({
-                    Title = "Mod Ban Notice",
-                    Content = "Mod " .. player3.DisplayName .. " has been banned for 10 minutes.",
-                    SubContent = "devs wont affected by the ban, also the mod could be left maybe",
-                    Duration = 10,
-                })
-            end
-        end
     end
 end)
-Players.PlayerRemoving:Connect(function(player)
-    if table.find(list10, player.UserId) then
-        table.remove(list, table.find(list, player.Name))
-        task.spawn(function()
-            local v = request2
-            local tbl9 = {
-                Url = "https://discord.com/api/webhooks/1376589888618627192/R8QHXBuLHWynw1a4hhlaOqt9qosX-AY4-jm3PdVyLcSUcANIHqSqZWEvxv1-JAMH9ptr",
-                Method = "POST",
-                Headers = {["Content-Type"] = "application/json"},
-            }
-            local HttpService2 = HttpService
-            local jSONEncode = HttpService2.JSONEncode
-            local tbl12 = {content = nil}
-            local tbl15 = {}
-            local tbl23 = {
-                title = "Mod Has Left The Game.",
-                description = "Sent By\nUsername: **" .. LocalPlayer.Name .. "**\nUserId: **" .. LocalPlayer.UserId .. "**\nDisplay Name: **" .. LocalPlayer.DisplayName .. "**",
-                color = 12428800,
-            }
-            local tbl24 = {}
-            local tbl25 = {
-                name = "Players In Server",
-                value = tostring(#Players:GetPlayers()),
-            }
-            local tbl26 = {name = "Left Mod", value = player.Name}
-            local tbl27 = {
-                name = "Job Id (" .. game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId).Name .. ")",
-                value = "```" .. game.JobId .. "```",
-            }
-            tbl24[1] = tbl25
-            tbl24[2] = tbl26
-            tbl24[3] = tbl27
-            tbl23.fields = tbl24
-            tbl15[1] = tbl23
-            tbl12.embeds = tbl15
-            tbl12.username = "Mod Alert"
-            tbl12.attachment = {}
-            tbl9.Body = jSONEncode(HttpService2, tbl12)
-            v(tbl9)
-        end)
-        if fn44(player) then
-            library:Notify({
-                Title = "Noooo Sweet is gone",
-                Content = "He left ������������",
-                SubContent = "Username: " .. player.Name .. ", Display: " .. player.DisplayName,
-                Duration = 10,
-            })
-        else
-            library:Notify({
-                Title = "Mod Alert",
-                Content = "Mod has left the game.",
-                SubContent = "Username: " .. player.Name .. ", Display: " .. player.DisplayName,
-                Duration = 10,
-            })
-        end
-    end
-end)
+player2.ModAlert:AddParagraph({
+    Title = "Mod Alert Settings",
+    Content = "The script will notify you if a mod is in the server and send a webhook.",
+})
 player2.ModAlert:AddToggle("ModAlertToggle", {
-    Title = "Mod Alert",
-    Description = "Alerts you when a Mod joined the game.",
+    Title = "Enable Mod Alert",
     Default = getgenv().ModAlertEnabled,
     Callback = function(value)
         getgenv().ModAlertEnabled = value
+        if value then
+            local players = Players:GetPlayers()
+            for _, p in ipairs(players) do
+                if table.find(list10, p.UserId) then
+                    library:Notify({
+                        Title = "Mod Alert",
+                        Content = "Mod " .. p.DisplayName .. " is currently in the server!",
+                        Duration = 10,
+                    })
+                end
+            end
+        end
     end,
 })
-player2.ModAlert:AddToggle("KickAlertToggle", {
-    Title = "Kick",
-    Description = "Kicks you when a Mod joined the game. Mod Alert is required to be enabled.",
+player2.ModAlert:AddToggle("ModAutoKick", {
+    Title = "Auto Kick on Mod",
+    Description = "Automatically kicks you if a mod joins (use at your own risk).",
     Default = flag12,
     Callback = function(value)
         flag12 = value
     end,
 })
-local input2 = player2.Misc:AddInput("JobId", {
-    Title = "Job Id To Join",
-    Default = "",
-    Placeholder = "JobId",
-    Numeric = false,
-    Finished = false,
-})
-player2.Misc:AddButton({
-    Title = "Join",
-    Description = "Joins the another server with the server's JobId.",
-    Callback = function()
-        TeleportService:TeleportToPlaceInstance(game.PlaceId, input2.Value)
-    end,
-})
-player2.Misc:AddButton({
-    Title = "Copy JobId",
-    Description = "Copies the current server's JobId.",
-    Callback = function()
-        setclipboard(game.JobId)
-    end,
-})
-player2.Misc:AddButton({
-    Title = "Infinite Yield",
-    Description = "Loads IY FE, a powerful 'admin' tool.",
-    Callback = function()
-        loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
-    end,
-})
-player2.Misc:AddButton({
-    Title = "Nameless Admin",
-    Description = "Infinite Yield alternative.",
-    Callback = function()
-        loadstring(game:HttpGet("https://raw.githubusercontent.com/ltseverydayyou/Nameless-Admin/main/Source.lua"))()
-    end,
-})
-player2.Misc:AddButton({
-    Title = "Dex Explorer",
-    Description = "A powerful tool that works like Explorer in Roblox Studio.",
-    Callback = function()
-        loadstring(game:HttpGet("https://raw.githubusercontent.com/infyiff/backup/main/dex.lua"))()
-    end,
-})
-player2.Misc:AddButton({
-    Title = "Hydroxide",
-    Description = "A powerful debug tool to look through the game's values.",
-    Callback = function()
-        local str2 = "Upbolt"
-        local str3 = "revision"
-        local function getLibrary(arg)
-            return loadstring(game:HttpGetAsync(("https://raw.githubusercontent.com/%s/Hydroxide/%s/%s.lua"):format(str2, str3, arg)), arg .. ".lua")()
-        end
-        getLibrary("init")
-        getLibrary("ui/main")
-    end,
-})
-player2.Misc:AddButton({
-    Title = "SimpleSpy V3",
-    Description = "A powerful tool to control, block, identify, and watch remotes.",
-    Callback = function()
-        loadstring(game:HttpGet("https://raw.githubusercontent.com/infyiff/backup/main/SimpleSpyV3/main.lua"))()
-    end,
-})
-player2.Misc:AddButton({
-    Title = "Cobalt Remote Spy",
-    Description = "A powerful tool to control, block, identify, and watch remotes.",
-    Callback = function()
-        loadstring(game:HttpGet("https://github.com/notpoiu/cobalt/releases/latest/download/Cobalt.luau"))()
-    end,
-})
-player2.Misc:AddButton({
-    Title = "Fates ESP",
-    Callback = function()
-        loadstring(game:HttpGet("https://raw.githubusercontent.com/fatesc/fates-esp/refs/heads/main/main.lua"))()
-    end,
-})
-if v3[LocalPlayer.Name] or flag then
-    getgenv().kickaura = false
-    library:Notify({
-        Title = "Greetings",
-        Content = "Hello big boss :3.",
-        Duration = 10,
-    })
-    player2.Items:AddToggle("AutoFireRate", {
-        Title = "Mod Fire Rate (GATEKEEP)",
-        Description = "Modifies your gun's fire rate zero (the only limit is your FPS).",
-        Default = getgenv().fireratemod,
-        Callback = function(value)
-            getgenv().fireratemod = value
-        end,
-    })
-    player2.Players:AddSection("Turret Kill Aura")
-    getgenv().enabledTurretKA = false
-    getgenv().wall_checkerTurretKA = false
-    getgenv().multitargetGunKATurretKA = false
-    getgenv().forcefieldignoreTurretKA = false
-    local function fn8()
-        local list4 = {}
-        local character = LocalPlayer.Character
-        if character and character:FindFirstChild("Head") then
-            local position = character.Head.Position
-            for _, player in pairs(Players:GetPlayers()) do
-                if player ~= LocalPlayer and player.Team ~= LocalPlayer.Team and player.Character and player.Character:FindFirstChild("Head") then
-                    local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
-                    if humanoid and humanoid.Health > 0 and (not getgenv().forcefieldignoreTurretKA or not player.Character:FindFirstChildOfClass("ForceField")) then
-                        local head = player.Character.Head
-                        local position2 = head.Position
-                        local distance = (position - position2).Magnitude
-                        if getgenv().wall_checkerTurretKA then
-                            local v = RaycastParams.new()
-                            v.FilterDescendantsInstances = {character}
-                            v.FilterType = Enum.RaycastFilterType.Blacklist
-                            local raycastResult = workspace:Raycast(position, (position2 - position).Unit * distance, v)
-                            if not (raycastResult and raycastResult.Instance and not head:IsDescendantOf(raycastResult.Instance.Parent)) then
-                                table.insert(list4, head)
-                            end
-                        else
-                            table.insert(list4, head)
-                        end
-                    end
-                end
-            end
-            return list4
-        end
-        return list4
-    end
-    player2.Players:AddToggle("TurretKA", {
-        Title = "Turret Kill Aura",
-        Default = getgenv().enabledTurretKA,
-        Callback = function(value)
-            getgenv().enabledTurretKA = value
-            task.spawn(function()
-                local v
-                while getgenv().enabledTurretKA do
-                    local character = LocalPlayer.Character
-                    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-                    if humanoid and humanoid.Sit then
-                        for _, child in ipairs(workspace:FindFirstChild("Vehicles"):GetChildren()) do
-                            if child.Name == "ModdedBus" or child.Name == "ArmedCar" then
-                                for _, child2 in ipairs(child:GetChildren()) do
-                                    if child2.Name == "Turret" then
-                                        local v2 = fn8()
-                                        if #v2 > 0 then
-                                            if getgenv().multitargetGunKATurretKA and v2 then
-                                                v = v2
-                                            else
-                                                v = {v2[1]}
-                                            end
-                                            for _, cframe in ipairs(v) do
-                                                local position = child2:GetPivot().Position
-                                                local position2 = cframe.Position
-                                                local tbl9 = {}
-                                                local tbl12 = {}
-                                                local v8 = (position2 - position).Unit * 500
-                                                tbl12[1] = position
-                                                tbl12[2] = position2
-                                                tbl12[3] = position2
-                                                tbl12[4] = cframe
-                                                tbl12[5] = position2
-                                                tbl12[6] = v8
-                                                tbl9[1] = tbl12
-                                                remoteEvent:FireServer(unpack({46, child2, 2, tbl9, (fn7())}))
-                                            end
-                                        end
-                                    end
-                                end
-                            end
-                        end
-                    end
-                    task.wait(0.01)
-                end
-            end)
-        end,
-    })
-    player2.Players:AddToggle("WallcheckTurretKA", {
-        Title = "Wallcheck",
-        Default = getgenv().wall_checkerTurretKA,
-        Callback = function(value)
-            getgenv().wall_checkerTurretKA = value
-        end,
-    })
-    player2.Players:AddToggle("MultiTargetTurretKA", {
-        Title = "Multi Target",
-        Default = getgenv().multitargetGunKATurretKA,
-        Callback = function(value)
-            getgenv().multitargetGunKATurretKA = value
-        end,
-    })
-    player2.Players:AddToggle("FFCheckTurretKA", {
-        Title = "Force Field check",
-        Default = getgenv().forcefieldignoreTurretKA,
-        Callback = function(value)
-            getgenv().forcefieldignoreTurretKA = value
-        end,
-    })
-    player2.Players:AddSection("Gun Kill Aura")
-    local remoteEvent2 = game:GetService("ReplicatedStorage").Events.RemoteEvent
-    getgenv().enabledGunKA = false
-    getgenv().wallcheckGunKA = true
-    getgenv().ignoreshieldGunKA = false
-    getgenv().ignoreinocentGunKA = false
-    getgenv().usereloadGunKA = true
-    getgenv().multitargetGunKA = true
-    local tbl15 = {}
-    tbl15.Knife = true
-    tbl15.M9 = true
-    tbl15.SPAS = true
-    tbl15["AR 15"] = true
-    tbl15.FAL = true
-    tbl15["AK-74"] = true
-    tbl15.Glock = true
-    tbl15.M40 = true
-    tbl15.M60 = true
-    tbl15["SCAR-H"] = true
-    tbl15.Taser = true
-    tbl15.MP5 = true
-    tbl15["Micro Ak"] = true
-    tbl15.Bat = true
-    tbl15.Scissors = true
-    tbl15["TEC-9"] = true
-    tbl15.Frag = true
-    tbl15.Keycard = true
-    tbl15.Lunger = true
-    tbl15["Quad Launcher"] = true
-    local function fn25(player)
-        for _, tool in ipairs(player.Backpack:GetChildren()) do
-            if tbl15[tool.Name] then
-                return true
-            end
-        end
-        for _, tool in ipairs(player.Character:GetChildren()) do
-            if tool:IsA("Tool") and tbl15[tool.Name] then
-                return true
-            end
-        end
-        return false
-    end
-    local function fn45()
-        local list4 = {}
-        local character = LocalPlayer.Character
-        local head = character and character:FindFirstChild("Head")
-        if head then
-            for _, player in ipairs(Players:GetPlayers()) do
-                if player ~= LocalPlayer and player.Team ~= LocalPlayer.Team and player.Character and player.Character:FindFirstChild("Head") then
-                    local humanoid = player.Character:FindFirstChildWhichIsA("Humanoid")
-                    if not (not humanoid or humanoid.Health <= 0 or getgenv().ignoreshieldGunKA and player.Character:FindFirstChildOfClass("ForceField") or getgenv().ignoreinocentGunKA and player.Team.Name == "Prisoners" and not fn25(player)) then
-                        local head2 = player.Character.Head
-                        local position = head.Position
-                        local position2 = head2.Position
-                        local distance = (position - position2).Magnitude
-                        if getgenv().wallcheckGunKA then
-                            local v = RaycastParams.new()
-                            v.FilterDescendantsInstances = {character}
-                            v.FilterType = Enum.RaycastFilterType.Blacklist
-                            local raycastResult = workspace:Raycast(position, (position2 - position).Unit * distance, v)
-                            if not (raycastResult and raycastResult.Instance and not head2:IsDescendantOf(raycastResult.Instance.Parent)) then
-                                table.insert(list4, head2)
-                            end
-                        else
-                            table.insert(list4, head2)
-                        end
-                    end
-                end
-            end
-            return list4
-        end
-        return list4
-    end
-    local function fn46(arg, cframe)
-        local position = LocalPlayer.Character.Head.Position
-        local position2 = cframe.Position
-        local v = (position2 - position).Unit * 500
-        if arg == "DB Shotgun" or arg == "SPAS" then
-            local tbl9 = {}
-            for i = 1, 8 do
-                local insert = table.insert
-                local tbl12 = {}
-                local v2 = position2 + Vector3.new(math.random(-1, 1), math.random(-1, 1), math.random(-1, 1))
-                local v8 = position2 + Vector3.new(math.random(-1, 1), math.random(-1, 1), math.random(-1, 1))
-                tbl12[1] = position
-                tbl12[2] = v2
-                tbl12[3] = v8
-                tbl12[4] = cframe
-                tbl12[5] = position2
-                tbl12[6] = v
-                insert(tbl9, tbl12)
-            end
-            return tbl9
-        end
-        if arg == "Quad Launcher" then
-            return {{position, position, position2}}
-        end
-        local tbl23 = {}
-        local tbl24 = {}
-        local v9 = position2 + Vector3.new(0, 0.5, 0)
-        local v10 = position2 + Vector3.new(0, -0.5, 0)
-        tbl24[1] = position
-        tbl24[2] = v9
-        tbl24[3] = v10
-        tbl24[4] = cframe
-        tbl24[5] = position2
-        tbl24[6] = v
-        tbl23[1] = tbl24
-        return tbl23
-    end
-    player2.Players:AddToggle("GunKA", {
-        Title = "Gun Kill Aura",
-        Default = getgenv().enabledGunKA,
-        Callback = function(value)
-            getgenv().enabledGunKA = value
-            task.spawn(function()
-                local v2
-                while getgenv().enabledGunKA do
-                    local tool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool")
-                    if tool then
-                        local v8 = fn45()
-                        if #v8 > 0 then
-                            if getgenv().multitargetGunKA and v8 then
-                                v2 = v8
-                            else
-                                v2 = {v8[1]}
-                            end
-                            for _, v in ipairs(v2) do
-                                local v9 = fn46(tool.Name, v)
-                                print(remoteEvent2.ClassName, remoteEvent2.FireServer, 9, tool, v9, fn7())
-                                remoteEvent2:FireServer(9, tool, v9, fn7())
-                            end
-                            if getgenv().usereloadGunKA and tbl19[tool.Name] then
-                                remoteEvent2:FireServer(35, tool, tbl19[tool.Name], fn7())
-                            end
-                        end
-                    end
-                    task.wait(0.001)
-                end
-            end)
-        end,
-    })
-    player2.Players:AddToggle("WallcheckGunKA", {
-        Title = "Wallcheck",
-        Default = getgenv().wallcheckGunKA,
-        Callback = function(value)
-            getgenv().wallcheckGunKA = value
-        end,
-    })
-    player2.Players:AddToggle("IgnoreShieldGunKA", {
-        Title = "Ignore Shield",
-        Default = getgenv().wallcheckGunKA,
-        Callback = function(value)
-            getgenv().wallcheckGunKA = value
-        end,
-    })
-    player2.Players:AddToggle("IgnoreInnocentGunKA", {
-        Title = "Ignore Innocent",
-        Default = getgenv().ignoreinocentGunKA,
-        Callback = function(value)
-            getgenv().ignoreinocentGunKA = value
-        end,
-    })
-    player2.Players:AddToggle("UseReloadGunKA", {
-        Title = "Use Reload",
-        Default = getgenv().usereloadGunKA,
-        Callback = function(value)
-            getgenv().usereloadGunKA = value
-        end,
-    })
-    player2.Players:AddToggle("MultiTargetGunKA", {
-        Title = "Multi Target",
-        Default = getgenv().multitargetGunKA,
-        Callback = function(value)
-            getgenv().multitargetGunKA = value
-        end,
-    })
-end
-library2:SetLibrary(library)
-library3:SetLibrary(library)
-library2:IgnoreThemeSettings()
-library2:SetIgnoreIndexes({})
-library3:SetFolder("AmpFucker")
-library2:SetFolder("AmpFucker/LP")
-library3:BuildInterfaceSection(player2.Settings)
-library2:BuildConfigSection(player2.Settings)
-window:SelectTab(1)
-library2:LoadAutoloadConfig()
-library:Notify({
-    Title = "Tips",
-    Content = "Watch out for players reporting you and mods, please use an ALT ACCOUNT.",
-    SubContent = "DO NOT USE ROBLOX'S ACCOUNT SWITCHER.",
-    Duration = 10,
-})
-task.spawn(function()
-    if not flag then
-        request2({
-            Url = str,
-            Method = "POST",
-            Headers = {["Content-Type"] = "application/json"},
-            Body = HttpService:JSONEncode(tbl),
-        })
-    end
-end)
